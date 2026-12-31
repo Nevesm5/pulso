@@ -403,9 +403,8 @@ def settings(app):
     box.append(status)
 
     def closed(_):
-        # sem o modo automático, fechar a janela encerra também o overlay
-        if not load()["auto"]:
-            subprocess.run(["pkill", "-f", r"pulso\.py$"])
+        # fechar a janela de configurações também encerra o overlay
+        subprocess.run(["pkill", "-f", r"pulso\.py$"])
         return False
 
     win.connect("close-request", closed)
