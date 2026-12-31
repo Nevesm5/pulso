@@ -25,7 +25,8 @@ def read(path, default=""):
 
 def load():
     cfg = {key: True for key in ITEMS}
-    cfg.update(visible=True, right=False, key="Meta+F12", auto=True, layout="cartao", bottom=False, cpu_name="", gpu_name="")
+    cfg.update(visible=True, right=False, key="Meta+F12", auto=True, layout="cartao",
+               bottom=False, cpu_name="", gpu_name="", size=100)
     try:
         cfg.update(json.loads(read(CONFIG)))
     except ValueError:
@@ -113,12 +114,17 @@ class Sensors:
                 int(read(self.amd / "mem_info_vram_total", "0")) / 2**30)
 
 
-CSS = """
-window.pulso { background: rgba(24,20,44,.82); color: #f1eefc;
-  border-left: 3px solid #ffb547; border-radius: 4px 14px 14px 4px; }
-.fps { font-size: 34px; font-weight: 800; color: #ffb547; }
-.compact .fps { font-size: 22px; }
-.line { font-size: 14px; font-feature-settings: "tnum"; }
+def css_for(size):
+    s = max(70, min(160, int(size))) / 100
+    fps = round(34 * s)
+    fps_compact = round(22 * s)
+    line = round(14 * s)
+    return f"""
+window.pulso {{ background: rgba(24,20,44,.82); color: #f1eefc;
+  border-left: 3px solid #ffb547; border-radius: 4px 14px 14px 4px; }}
+.fps {{ font-size: {fps}px; font-weight: 800; color: #ffb547; }}
+.compact .fps {{ font-size: {fps_compact}px; }}
+.line {{ font-size: {line}px; font-feature-settings: "tnum"; }}
 """
 
 
@@ -131,6 +137,9 @@ def heat(t):
 
 def overlay(app):
     sensors, history = Sensors(), deque([0] * 60, maxlen=60)
+    provider = Gtk.CssProvider()
+    Gtk.StyleContext.add_provider_for_display(
+        Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     win = Gtk.ApplicationWindow(application=app, title="Pulso")
     win.add_css_class("pulso")
     Layer.init_for_window(win)
@@ -162,18 +171,22 @@ def overlay(app):
         box.append(widget)
     win.set_child(box)
 
-    last = [None]
+    last = [None, None]
 
     def tick():
         cfg = load()
         layout = cfg["layout"]
+        size = max(70, min(160, int(cfg.get("size", 100))))
         Layer.set_anchor(win, Layer.Edge.TOP, not cfg["bottom"])
         Layer.set_anchor(win, Layer.Edge.BOTTOM, cfg["bottom"])
-        if layout != last[0]:
-            last[0] = layout
+        if [layout, size] != last:
+            last[:] = [layout, size]
+            provider.load_from_string(css_for(size))
+            graph.set_content_width(round(220 * size / 100))
+            graph.set_content_height(round(30 * size / 100))
             bar = layout == "barra"
             box.set_orientation(Gtk.Orientation.HORIZONTAL if bar else Gtk.Orientation.VERTICAL)
-            box.set_spacing(18 if bar else 2)
+            box.set_spacing(round((18 if bar else 2) * size / 100))
             if layout == "cartao":
                 win.remove_css_class("compact")
             else:
@@ -347,6 +360,16 @@ def settings(app):
     box.append(Gtk.Label(label="Layout", xalign=0))
     box.append(choice)
 
+    sizes = [80, 90, 100, 110, 120, 130, 140]
+    labels = [f"{s}%" + (" (padrão)" if s == 100 else "") for s in sizes]
+    size_choice = Gtk.DropDown.new_from_strings(labels)
+    current_size = int(cfg.get("size", 100))
+    size_choice.set_selected(sizes.index(current_size) if current_size in sizes else 2)
+    size_choice.connect("notify::selected",
+                        lambda w, _: update("size", sizes[w.get_selected()]))
+    box.append(Gtk.Label(label="Tamanho do overlay", xalign=0))
+    box.append(size_choice)
+
     button = Gtk.Button(label=f"Atalho para ligar/desligar: {cfg['key']}")
     status = Gtk.Label(xalign=0, wrap=True, max_width_chars=40, selectable=True)
     waiting = [False]
@@ -397,11 +420,6 @@ app = Gtk.Application(application_id="br.nevesm5.pulso" + (".config" if config_m
 def activate(app):
     if app.get_windows():
         return
-    if not config_mode:
-        css = Gtk.CssProvider()
-        css.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     (settings if config_mode else overlay)(app)
 
 
