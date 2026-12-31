@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -e
+src="$(dirname "$(readlink -f "$0")")/pulso"
+app="$HOME/.local/share/pulso"
+bin="$HOME/.local/bin"
+layers="$HOME/.local/share/vulkan/implicit_layer.d"
+desk="$HOME/.local/share/applications"
+
+deps="python-gobject python-cairo gtk4 gtk4-layer-shell pciutils"
+missing=$(pacman -T $deps || true)
+if [ -n "$missing" ]; then
+    command -v kdialog >/dev/null && kdialog --yesno "O Pulso precisa instalar: $(echo $missing). Instalar agora?" || { echo "Instale: $missing"; exit 1; }
+    pkexec pacman -S --needed --noconfirm $missing
+fi
+
+[ "${1:-}" = "--toggle" ] && exec /usr/bin/python3 "$src/pulso.py" --toggle
+
+mkdir -p "$app" "$bin" "$layers" "$desk" "$HOME/.cache/pulso"
+for f in "$src"/*; do
+    cp "$f" "$app/.tmp" && mv "$app/.tmp" "$app/$(basename "$f")"
+done
+
+for x in "" 32; do
+cat > "$layers/pulso$x.json" <<EOF
+{ "file_format_version": "1.0.0",
+  "layer": { "name": "VK_LAYER_PULSO_fps$x", "type": "GLOBAL",
+    "library_path": "$app/libpulso$x.so", "api_version": "1.3.0",
+    "implementation_version": "1", "description": "Contador de FPS do Pulso",
+    "disable_environment": { "DISABLE_PULSO": "1" } } }
+EOF
+done
+
+printf '#!/bin/sh\nexec /usr/bin/python3 "%s/pulso.py" "$@"\n' "$app" > "$bin/pulso"
+cat > "$bin/pulso-jogo" <<EOF
+#!/bin/sh
+# o overlay vive só enquanto o jogo está aberto
+env -u LD_PRELOAD -u LD_LIBRARY_PATH "$bin/pulso" &
+overlay=\$!
+PULSO=1 LD_PRELOAD="$app/libpulso_gl.so:$app/libpulso_gl32.so\${LD_PRELOAD:+:\$LD_PRELOAD}" "\$@"
+status=\$?
+kill \$overlay 2>/dev/null
+exit \$status
+EOF
+chmod +x "$bin/pulso" "$bin/pulso-jogo"
+
+key=$(/usr/bin/python3 -c 'import json,pathlib
+p = pathlib.Path.home() / ".config/pulso/config.json"
+print(json.loads(p.read_text()).get("key", "Meta+F12"))' 2>/dev/null || echo Meta+F12)
+cat > "$desk/pulso-toggle.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Pulso (ligar/desligar)
+Exec=$bin/pulso --toggle
+X-KDE-Shortcuts=$key
+EOF
+command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 >/dev/null 2>&1 || true
+
+# ícone e atalho no menu
+icons="$HOME/.local/share/icons/hicolor/scalable/apps"
+mkdir -p "$icons"
+cp "$(dirname "$src")/pulso.svg" "$icons/pulso.svg"
+cat > "$desk/br.nevesm5.pulso.config.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Pulso
+Exec="${APPIMAGE:-$bin/pulso}"
+Icon=pulso
+Categories=System;
+EOF
+sed -i '/^Exec=.*--toggle/a Icon=pulso' "$desk/pulso-toggle.desktop"
+
+# ícone com caminho completo (menu e área de trabalho)
+menu="$desk/br.nevesm5.pulso.config.desktop"
+png="$app/pulso-menu.png"
+cp "$(dirname "$src")/pulso-menu.png" "$png"
+sed -i "s|^Icon=.*|Icon=$png|" "$menu" "$desk/pulso-toggle.desktop"
+command -v kbuildsycoca6 >/dev/null && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+area="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"
+if [ -d "$area" ] && [ "$area" != "$HOME" ]; then
+    cp "$menu" "$area/Pulso.desktop" && chmod +x "$area/Pulso.desktop"
+fi
+
+# registra Meta+F12 no KDE (não sobrescreve uma tecla já escolhida)
+if command -v kwriteconfig6 >/dev/null; then
+    g=(--file kglobalshortcutsrc --group services --group pulso-toggle.desktop --key _launch)
+    [ -n "$(kreadconfig6 "${g[@]}")" ] || kwriteconfig6 "${g[@]}" "$key"
+fi
+
+pkill -f 'pulso\.py$' || true  # encerra overlay de versões anteriores
+exec "$bin/pulso" --config

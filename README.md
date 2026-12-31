@@ -1,0 +1,67 @@
+<img src="src/pulso.svg" width="96" alt="Ícone do Pulso">
+
+# Pulso
+
+Overlay de desempenho para jogos no Linux, feito para CachyOS com KDE Plasma (Wayland).
+
+![Ilustração do overlay](docs/pulso-ilustracao.png)
+
+*A imagem acima é uma ilustração com valores de exemplo, não uma captura real.*
+
+## Recursos
+- FPS (Vulkan/Proton e OpenGL), uso de CPU, GPU, VRAM e RAM
+- Temperatura do processador e da placa de vídeo, com nomes dos dois
+- Layouts Cartão, Barra horizontal e Mínimo, em qualquer canto da tela
+- Atalho configurável para ligar e desligar
+
+## Layouts
+Escolha em **Pulso → Layout**. As imagens são ilustrações, não capturas reais.
+
+### Cartão
+Completo, com gráfico de FPS.
+
+![Layout Cartão](docs/layout-cartao.png)
+
+### Barra horizontal
+As informações em uma linha.
+
+![Layout Barra horizontal](docs/layout-barra.png)
+
+### Mínimo
+Só FPS e temperaturas.
+
+![Layout Mínimo](docs/layout-minimo.png)
+
+## Instalação
+1. Baixe o `Pulso-x86_64.AppImage` em **Releases**.
+2. `chmod +x Pulso-x86_64.AppImage` e abra. Na primeira vez ele pode instalar dependências.
+3. Na Steam, use como opção de inicialização: `/home/SEU_USUARIO/.local/bin/pulso-jogo %command%`
+
+Fora da Steam: `~/.local/bin/pulso-jogo ./jogo`
+
+## Abertura automática
+Com **Abrir sozinho nos jogos** marcado, não é preciso configurar a Steam. Vale para jogos Vulkan
+ou Proton abertos pela Steam, e para jogos Wine com `WINEPREFIX`. Jogos OpenGL ou nativos fora da
+Steam ainda usam `pulso-jogo`. O contador passa a ser carregado nos jogos: desmarque a opção antes
+de jogar títulos com anti-cheat.
+
+## Uso
+O overlay abre junto com o jogo e encerra quando ele fecha. Abra o **Pulso** pelo menu para escolher
+os itens, o layout, a posição e o atalho. Fechar essa janela encerra o overlay.
+
+## Limitações
+- Não funciona no GNOME. Uso de GPUs Intel não é lido.
+- Alguns jogos OpenGL podem não informar o FPS, e sem FPS o overlay não aparece.
+- Com Alt+Tab e o jogo rodando ao fundo, o overlay pode continuar visível.
+- O contador é carregado dentro do jogo: evite em jogos online com anti-cheat.
+
+## Desenvolvimento
+No Ubuntu ou em um sistema com compiladores 32/64 bits e cabeçalhos Vulkan, rode `./build.sh`.
+Cada push na `main` que altere `src/`, `build.sh` ou o workflow gera uma nova release automaticamente.
+
+| Arquivo | Função |
+|---|---|
+| `src/pulso.py` | overlay e configurações |
+| `src/pulso_layer.cpp` | contador de FPS em Vulkan |
+| `src/pulso_gl.c` | contador de FPS em OpenGL |
+| `src/AppRun` | instalação e inicialização pelo AppImage |
