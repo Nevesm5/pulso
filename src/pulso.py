@@ -11,7 +11,7 @@ from pathlib import Path
 
 CONFIG = Path.home() / ".config/pulso/config.json"
 FPS = Path.home() / ".cache/pulso/fps"
-ITEMS = {"fps": "FPS e gráfico", "cpu": "CPU", "gpu": "GPU",
+ITEMS = {"fps": "FPS e gráfico", "ms": "Frametime em ms (junto do FPS)", "cpu": "CPU", "gpu": "GPU",
          "vram": "VRAM", "ram": "RAM", "temps": "Temperaturas",
          "names": "Nome do processador e da placa"}
 
@@ -25,8 +25,7 @@ def read(path, default=""):
 
 def load():
     cfg = {key: True for key in ITEMS}
-    cfg.update(visible=True, right=False, key="Meta+F12", auto=True, layout="cartao",
-               bottom=False, cpu_name="", gpu_name="", size=100)
+    cfg.update(visible=True, right=False, key="Meta+F12", auto=True, opacity=82, layout="cartao", bottom=False, cpu_name="", gpu_name="")
     try:
         cfg.update(json.loads(read(CONFIG)))
     except ValueError:
@@ -114,18 +113,55 @@ class Sensors:
                 int(read(self.amd / "mem_info_vram_total", "0")) / 2**30)
 
 
-def css_for(size):
-    s = max(70, min(160, int(size))) / 100
-    fps = round(34 * s)
-    fps_compact = round(22 * s)
-    line = round(14 * s)
-    return f"""
-window.pulso {{ background: rgba(24,20,44,.82); color: #f1eefc;
-  border-left: 3px solid #ffb547; border-radius: 4px 14px 14px 4px; }}
-.fps {{ font-size: {fps}px; font-weight: 800; color: #ffb547; }}
-.compact .fps {{ font-size: {fps_compact}px; }}
-.line {{ font-size: {line}px; font-feature-settings: "tnum"; }}
+CSS = """
+window.pulso { color: #f1eefc; border-radius: 4px 14px 14px 4px; }
+.fps { font-size: 34px; font-weight: 800; color: #ffb547; }
+.compact .fps { font-size: 22px; }
+.line { font-size: 14px; font-feature-settings: "tnum"; }
+.classico label { font-family: monospace; font-weight: 800;
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+.classico .fps { font-size: 20px; }
+.grande .fps { font-size: 64px; }
+.vertical .fps { font-size: 20px; }
+.vertical .line { font-size: 13px; }
+.terminal label { font-family: monospace; }
+.terminal .fps { font-size: 16px; }
 """
+
+
+def background(opacity, layout):
+    """CSS do fundo: 0 some por completo; o layout Clássico nunca tem fundo."""
+    alpha = 0 if layout == "classico" else opacity / 100
+    edge = min(1, alpha * 3)
+    return (f"window.pulso {{ background: rgba(24,20,44,{alpha:.2f}); "
+            f"border-left: 3px solid rgba(255,181,71,{edge:.2f}); box-shadow: none; }}")
+
+
+def stacked(cfg, sensors, cpu, ctemp, use, gtemp, vused, vtotal, ram, total, t, esc):
+    """Linhas dos layouts Clássico, Vertical e Terminal."""
+    layout = cfg["layout"]
+    gpu = "--" if use is None else f"{use:.0f}%"
+    rows = []
+    if cfg["cpu"]:
+        rows.append(("CPU", f"{cpu:.0f}%{t(ctemp)}", cfg["cpu_name"] or sensors.cpu_name))
+    if cfg["gpu"]:
+        rows.append(("GPU", f"{gpu}{t(gtemp)}", cfg["gpu_name"] or sensors.gpu_name))
+    if cfg["vram"] and vtotal:
+        rows.append(("VRAM", f"{vused:.1f} GB", None))
+    if cfg["ram"]:
+        rows.append(("RAM", f"{ram:.1f} GB", None))
+    lines = []
+    for label, value, name in rows:
+        if layout == "vertical":
+            lines.append(f'<span foreground="#ffb547" size="80%">{label}</span>\n<b>{value.strip()}</b>')
+            continue
+        if cfg["names"] and name:
+            lines.append(f'<span size="85%">{esc(name)}</span>')
+        if layout == "terminal":
+            lines.append(f"{label.lower():<5}: {value}")
+        else:
+            lines.append(f'<span foreground="#ffb547">{label:<5}</span>{value}')
+    return lines
 
 
 def heat(t):
@@ -137,9 +173,6 @@ def heat(t):
 
 def overlay(app):
     sensors, history = Sensors(), deque([0] * 60, maxlen=60)
-    provider = Gtk.CssProvider()
-    Gtk.StyleContext.add_provider_for_display(
-        Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     win = Gtk.ApplicationWindow(application=app, title="Pulso")
     win.add_css_class("pulso")
     Layer.init_for_window(win)
@@ -171,34 +204,43 @@ def overlay(app):
         box.append(widget)
     win.set_child(box)
 
-    last = [None, None]
+    last = [None]
+    shade, shade_css = Gtk.CssProvider(), [None]
+    Gtk.StyleContext.add_provider_for_display(
+        Gdk.Display.get_default(), shade, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
 
     def tick():
         cfg = load()
         layout = cfg["layout"]
-        size = max(70, min(160, int(cfg.get("size", 100))))
         Layer.set_anchor(win, Layer.Edge.TOP, not cfg["bottom"])
         Layer.set_anchor(win, Layer.Edge.BOTTOM, cfg["bottom"])
-        if [layout, size] != last:
-            last[:] = [layout, size]
-            provider.load_from_string(css_for(size))
-            graph.set_content_width(round(220 * size / 100))
-            graph.set_content_height(round(30 * size / 100))
+        if layout != last[0]:
+            last[0] = layout
             bar = layout == "barra"
             box.set_orientation(Gtk.Orientation.HORIZONTAL if bar else Gtk.Orientation.VERTICAL)
-            box.set_spacing(round((18 if bar else 2) * size / 100))
-            if layout == "cartao":
-                win.remove_css_class("compact")
-            else:
+            box.set_spacing(18 if bar else 2)
+            for name in ("compact", "classico", "grande", "vertical", "terminal"):
+                win.remove_css_class(name)
+            if layout != "cartao":
                 win.add_css_class("compact")
+                win.add_css_class(layout)
             win.set_default_size(1, 1)  # recalcula o tamanho
         Layer.set_anchor(win, Layer.Edge.LEFT, not cfg["right"])
         Layer.set_anchor(win, Layer.Edge.RIGHT, cfg["right"])
+        css = background(cfg["opacity"], layout)
+        if css != shade_css[0]:
+            shade_css[0] = css
+            shade.load_from_string(css)
         cpu, ctemp = sensors.cpu()
         fresh = FPS.exists() and time.time() - FPS.stat().st_mtime < 3
-        value = int(read(FPS) or 0) if fresh else 0
+        data = read(FPS).split() if fresh else []
+        value = int(data[0]) if data else 0
         history.append(value)
-        fps.set_text(f"{value} FPS" if value else "-- FPS")
+        label = f"{value} FPS" if value else "-- FPS"
+        if cfg["ms"] and len(data) > 2:
+            peak = f" (pico {data[2]})" if layout in ("cartao", "classico") else ""
+            label += f'  <span size="55%">{data[1]} ms{peak}</span>'
+        fps.set_markup(label)
         fps.set_visible(cfg["fps"])
         graph.set_visible(cfg["fps"] and layout == "cartao")
         graph.queue_draw()
@@ -228,7 +270,11 @@ def overlay(app):
                 lines.append(f"CPU{t(ctemp) or f'  {cpu:.0f}%'}")
             if cfg["gpu"]:
                 lines.append(f"GPU{t(gtemp) or ('  --' if use is None else f'  {use:.0f}%')}")
-        text.set_markup(("\n" if layout == "cartao" else "    ").join(lines))
+        if layout in ("classico", "vertical", "terminal"):
+            lines = stacked(cfg, sensors, cpu, ctemp, use, gtemp, vused, vtotal,
+                            ram, total, t, esc)
+        text.set_visible(layout != "grande")
+        text.set_markup(("    " if layout in ("barra", "minimo") else "\n").join(lines))
         win.set_visible(True)
         return True
 
@@ -351,7 +397,10 @@ def settings(app):
         entry.connect("changed", lambda w, k=key: update(k, w.get_text()))
         box.append(entry)
     layouts = {"cartao": "Cartão (completo, com gráfico)",
-               "barra": "Barra horizontal", "minimo": "Mínimo (FPS e temperaturas)"}
+               "barra": "Barra horizontal", "minimo": "Mínimo (FPS e temperaturas)",
+               "classico": "Clássico (estilo RivaTuner, sem fundo)",
+               "grande": "Grande (só FPS)", "vertical": "Vertical estreito",
+               "terminal": "Terminal"}
     keys_list = list(layouts)
     choice = Gtk.DropDown.new_from_strings(list(layouts.values()))
     choice.set_selected(keys_list.index(cfg["layout"]))
@@ -360,15 +409,12 @@ def settings(app):
     box.append(Gtk.Label(label="Layout", xalign=0))
     box.append(choice)
 
-    sizes = [80, 90, 100, 110, 120, 130, 140]
-    labels = [f"{s}%" + (" (padrão)" if s == 100 else "") for s in sizes]
-    size_choice = Gtk.DropDown.new_from_strings(labels)
-    current_size = int(cfg.get("size", 100))
-    size_choice.set_selected(sizes.index(current_size) if current_size in sizes else 2)
-    size_choice.connect("notify::selected",
-                        lambda w, _: update("size", sizes[w.get_selected()]))
-    box.append(Gtk.Label(label="Tamanho do overlay", xalign=0))
-    box.append(size_choice)
+    scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+    scale.set_draw_value(True)
+    scale.set_value(cfg["opacity"])
+    scale.connect("value-changed", lambda w: update("opacity", int(w.get_value())))
+    box.append(Gtk.Label(label="Intensidade do fundo (0 = sem fundo)", xalign=0))
+    box.append(scale)
 
     button = Gtk.Button(label=f"Atalho para ligar/desligar: {cfg['key']}")
     status = Gtk.Label(xalign=0, wrap=True, max_width_chars=40, selectable=True)
@@ -403,8 +449,9 @@ def settings(app):
     box.append(status)
 
     def closed(_):
-        # fechar a janela de configurações também encerra o overlay
-        subprocess.run(["pkill", "-f", r"pulso\.py$"])
+        # sem o modo automático, fechar a janela encerra também o overlay
+        if not load()["auto"]:
+            subprocess.run(["pkill", "-f", r"pulso\.py$"])
         return False
 
     win.connect("close-request", closed)
@@ -419,6 +466,11 @@ app = Gtk.Application(application_id="br.nevesm5.pulso" + (".config" if config_m
 def activate(app):
     if app.get_windows():
         return
+    if not config_mode:
+        css = Gtk.CssProvider()
+        css.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     (settings if config_mode else overlay)(app)
 
 

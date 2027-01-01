@@ -11,7 +11,7 @@ Overlay de desempenho para jogos no Linux, feito para CachyOS com KDE Plasma (Wa
 ## Recursos
 - FPS (Vulkan/Proton e OpenGL), uso de CPU, GPU, VRAM e RAM
 - Temperatura do processador e da placa de vídeo, com nomes dos dois
-- Layouts Cartão, Barra horizontal e Mínimo, em qualquer canto da tela
+- Sete layouts, em qualquer canto da tela, com frametime e intensidade do fundo ajustável
 - Atalho configurável para ligar e desligar
 
 ## Layouts
@@ -31,6 +31,30 @@ As informações em uma linha.
 Só FPS e temperaturas.
 
 ![Layout Mínimo](docs/layout-minimo.png)
+
+### Clássico
+Estilo RivaTuner: texto direto na tela, sem fundo.
+
+![Layout Clássico](docs/layout-classico.png)
+
+### Grande
+Só o FPS e o frametime, em tamanho grande.
+
+![Layout Grande](docs/layout-grande.png)
+
+### Vertical
+Coluna estreita para o canto da tela.
+
+![Layout Vertical](docs/layout-vertical.png)
+
+### Terminal
+Texto monoespaçado.
+
+![Layout Terminal](docs/layout-terminal.png)
+
+## Frametime e fundo
+- **Frametime em ms:** aparece junto do FPS e pode ser desligado. Cartão e Clássico mostram também o pico.
+- **Intensidade do fundo:** vai de 0 (sem fundo) a 100. O Clássico nunca tem fundo.
 
 ## Instalação
 1. Baixe o `Pulso-x86_64.AppImage` em **Releases**.

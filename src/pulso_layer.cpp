@@ -35,6 +35,12 @@ static void count_frame() {
     using clock = std::chrono::steady_clock;
     static auto start = clock::now();
     static int frames = 0;
+    static auto last = start;
+    static double worst = 0;
+    auto tick = clock::now();
+    double ms = std::chrono::duration<double, std::milli>(tick - last).count();
+    last = tick;
+    if (ms > worst && ms < 1000) worst = ms;
     frames++;
     double s = std::chrono::duration<double>(clock::now() - start).count();
     if (s < 0.5) return;
@@ -42,11 +48,12 @@ static void count_frame() {
     if (home) {
         std::string path = std::string(home) + "/.cache/pulso/fps";
         if (FILE* f = fopen(path.c_str(), "w")) {
-            fprintf(f, "%.0f\n", frames / s);
+            fprintf(f, "%.0f %.1f %.1f\n", frames / s, 1000 * s / frames, worst);
             fclose(f);
         }
     }
     frames = 0;
+    worst = 0;
     start = clock::now();
 }
 

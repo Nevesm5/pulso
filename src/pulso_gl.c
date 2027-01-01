@@ -12,6 +12,13 @@ static void count_frame(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     if (!start.tv_sec) start = now;
+    static struct timespec last;
+    static double worst;
+    if (last.tv_sec) {
+        double ms = (now.tv_sec - last.tv_sec) * 1e3 + (now.tv_nsec - last.tv_nsec) / 1e6;
+        if (ms > worst && ms < 1000) worst = ms;
+    }
+    last = now;
     frames++;
     double s = now.tv_sec - start.tv_sec + (now.tv_nsec - start.tv_nsec) / 1e9;
     if (s < 0.5) return;
@@ -20,9 +27,10 @@ static void count_frame(void) {
     if (home) {
         snprintf(path, sizeof path, "%s/.cache/pulso/fps", home);
         FILE *f = fopen(path, "w");
-        if (f) { fprintf(f, "%.0f\n", frames / s); fclose(f); }
+        if (f) { fprintf(f, "%.0f %.1f %.1f\n", frames / s, 1000 * s / frames, worst); fclose(f); }
     }
     frames = 0;
+    worst = 0;
     start = now;
 }
 
