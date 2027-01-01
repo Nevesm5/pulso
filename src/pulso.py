@@ -118,8 +118,7 @@ window.pulso { color: #f1eefc; border-radius: 4px 14px 14px 4px; }
 .fps { font-size: 34px; font-weight: 800; color: #ffb547; }
 .compact .fps { font-size: 22px; }
 .line { font-size: 14px; font-feature-settings: "tnum"; }
-.classico label { font-family: monospace; font-weight: 800;
-  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; }
+.classico label { font-family: monospace; font-weight: 700; }
 .classico .fps { font-size: 20px; }
 .grande .fps { font-size: 64px; }
 .vertical .fps { font-size: 20px; }
