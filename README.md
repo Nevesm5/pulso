@@ -63,6 +63,9 @@ Texto monoespaçado.
 
 Fora da Steam: `~/.local/bin/pulso-jogo ./jogo`
 
+## Trocar de layout pelo teclado
+**Meta+F11** passa para o próximo layout, sem sair do jogo. A tecla pode ser mudada nas configurações.
+
 ## Abertura automática
 Com **Abrir sozinho nos jogos** marcado, não é preciso configurar a Steam. Vale para jogos Vulkan
 ou Proton abertos pela Steam, e para jogos Wine com `WINEPREFIX`. Jogos OpenGL ou nativos fora da
@@ -89,3 +92,12 @@ Cada push na `main` que altere `src/`, `build.sh` ou o workflow gera uma nova re
 | `src/pulso_layer.cpp` | contador de FPS em Vulkan |
 | `src/pulso_gl.c` | contador de FPS em OpenGL |
 | `src/AppRun` | instalação e inicialização pelo AppImage |
+
+## Windows (experimental)
+Baixe o `Pulso-Windows.zip` em **Releases**, extraia tudo e abra `Pulso.exe` como administrador.
+Para a temperatura do processador, instale o driver [PawnIO](https://pawnio.eu).
+
+- O overlay aparece quando a janela em foco ocupa a tela e está gerando quadros (vídeos em tela cheia também contam).
+- Use o jogo em tela cheia sem bordas; em tela cheia exclusiva o overlay não aparece.
+- Minimize a janela do Pulso para jogar. Fechá-la encerra o programa.
+- O FPS vem do [PresentMon](https://github.com/GameTechDev/PresentMon) e os sensores do LibreHardwareMonitor.

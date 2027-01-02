@@ -1,0 +1,31 @@
+name: Release Windows
+on:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compilar
+        run: dotnet publish windows/Pulso.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
+      - name: Baixar PresentMon
+        shell: bash
+        run: |
+          curl -sSfL -o out/PresentMon.exe https://github.com/GameTechDev/PresentMon/releases/download/v2.3.0/PresentMon-2.3.0-x64.exe
+          echo "690533cf5c2591ef571a3037aa4c205c8e75860ef3f56927bf3a98acf7198485  out/PresentMon.exe" | sha256sum -c
+      - name: Publicar release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out && 7z a ../Pulso-Windows.zip . && cd ..
+          gh release create "win-v1.0.${{ github.run_number }}" Pulso-Windows.zip --latest=false \
+            --title "Pulso para Windows 1.0.${{ github.run_number }}" --generate-notes --target "$GITHUB_SHA"

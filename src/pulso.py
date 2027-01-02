@@ -25,7 +25,7 @@ def read(path, default=""):
 
 def load():
     cfg = {key: True for key in ITEMS}
-    cfg.update(visible=True, right=False, key="Meta+F12", auto=True, opacity=82, layout="cartao", bottom=False, cpu_name="", gpu_name="")
+    cfg.update(visible=True, right=False, key="Meta+F12", next_key="Meta+F11", auto=True, opacity=82, layout="cartao", bottom=False, cpu_name="", gpu_name="")
     try:
         cfg.update(json.loads(read(CONFIG)))
     except ValueError:
@@ -43,6 +43,19 @@ def save(cfg):
 if "--toggle" in sys.argv:
     c = load()
     c["visible"] = not c["visible"]
+    save(c)
+    sys.exit()
+
+LAYOUTS = {"cartao": "Cartão (completo, com gráfico)",
+           "barra": "Barra horizontal", "minimo": "Mínimo (FPS e temperaturas)",
+           "classico": "Clássico (estilo RivaTuner, sem fundo)",
+           "grande": "Grande (só FPS)", "vertical": "Vertical estreito",
+           "terminal": "Terminal"}
+
+if "--next-layout" in sys.argv:
+    c = load()
+    order = list(LAYOUTS)
+    c["layout"] = order[(order.index(c["layout"]) + 1) % len(order)]
     save(c)
     sys.exit()
 
@@ -312,10 +325,9 @@ def qt_key(key):
     return code + sum(mods[m] for m in held)
 
 
-def set_shortcut(key):
+def set_shortcut(key, name="pulso-toggle", title="Pulso (ligar/desligar)"):
     """Registra o atalho direto no KDE via D-Bus. Devolve "" ou o motivo da falha."""
-    action = ["pulso-toggle.desktop", "_launch",
-              "Pulso (ligar/desligar)", "Pulso (ligar/desligar)"]
+    action = [f"{name}.desktop", "_launch", title, title]
     try:
         subprocess.run(["kbuildsycoca6"], capture_output=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
@@ -334,7 +346,7 @@ def set_shortcut(key):
              GLib.Variant("(asa(ai))", (action, [([code, 0, 0, 0],)])))
         saved = call("shortcutKeys", GLib.Variant("(as)", (action,))).unpack()[0]
         if any(code in sequence[0] for sequence in saved):
-            entry = Path.home() / ".local/share/applications/pulso-toggle.desktop"
+            entry = Path.home() / f".local/share/applications/{name}.desktop"
             if entry.exists():
                 entry.write_text(re.sub(r"(?m)^X-KDE-Shortcuts=.*$",
                                         f"X-KDE-Shortcuts={key}", entry.read_text()))
@@ -395,11 +407,7 @@ def settings(app):
         entry = Gtk.Entry(text=cfg[key], placeholder_text=hint, width_chars=38)
         entry.connect("changed", lambda w, k=key: update(k, w.get_text()))
         box.append(entry)
-    layouts = {"cartao": "Cartão (completo, com gráfico)",
-               "barra": "Barra horizontal", "minimo": "Mínimo (FPS e temperaturas)",
-               "classico": "Clássico (estilo RivaTuner, sem fundo)",
-               "grande": "Grande (só FPS)", "vertical": "Vertical estreito",
-               "terminal": "Terminal"}
+    layouts = LAYOUTS
     keys_list = list(layouts)
     choice = Gtk.DropDown.new_from_strings(list(layouts.values()))
     choice.set_selected(keys_list.index(cfg["layout"]))
@@ -415,37 +423,64 @@ def settings(app):
     box.append(Gtk.Label(label="Intensidade do fundo (0 = sem fundo)", xalign=0))
     box.append(scale)
 
-    button = Gtk.Button(label=f"Atalho para ligar/desligar: {cfg['key']}")
+    shortcuts = {
+        "key": ("Atalho para ligar/desligar", "pulso-toggle", "Pulso (ligar/desligar)"),
+        "next_key": ("Atalho para trocar o layout", "pulso-layout", "Pulso (trocar layout)"),
+    }
+    buttons = {}
     status = Gtk.Label(xalign=0, wrap=True, max_width_chars=40, selectable=True)
-    waiting = [False]
+    waiting = [None]
 
-    def listen(_):
-        waiting[0] = True
-        button.set_label("Pressione a tecla (Esc cancela)")
+    def show(field):
+        buttons[field].set_label(f"{shortcuts[field][0]}: {load()[field]}")
+
+    def listen(_, field):
+        if waiting[0]:
+            show(waiting[0])
+        waiting[0] = field
+        buttons[field].set_label("Pressione a tecla (Esc cancela)")
 
     def pressed(_, keyval, _code, state):
-        if not waiting[0]:
+        field = waiting[0]
+        if not field:
             return False
         if keyval != Gdk.KEY_Escape:
             key = key_name(keyval, state)
             if not key:
                 status.set_text("Use F1 a F12, ou Ctrl/Alt/Meta + letra")
                 return True
-            error = set_shortcut(key)
+            if any(load()[other] == key for other in shortcuts if other != field):
+                status.set_text("Essa tecla já está no outro atalho")
+                return True
+            error = set_shortcut(key, *shortcuts[field][1:])
             if not error:
-                update("key", key)
+                update(field, key)
             status.set_text(error or "Atalho salvo")
-        waiting[0] = False
-        button.set_label(f"Atalho para ligar/desligar: {load()['key']}")
+        waiting[0] = None
+        show(field)
         return True
 
     keys = Gtk.EventControllerKey()
     keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
     keys.connect("key-pressed", pressed)
     win.add_controller(keys)
-    button.connect("clicked", listen)
-    box.append(button)
+    for field in shortcuts:
+        buttons[field] = Gtk.Button()
+        buttons[field].connect("clicked", listen, field)
+        box.append(buttons[field])
+        show(field)
     box.append(status)
+
+    # mantém a lista em dia quando o layout muda pelo atalho
+    def sync():
+        if not win.get_visible():
+            return False
+        index = keys_list.index(load()["layout"])
+        if choice.get_selected() != index:
+            choice.set_selected(index)
+        return True
+
+    GLib.timeout_add(1000, sync)
 
     def closed(_):
         # sem o modo automático, fechar a janela encerra também o overlay
