@@ -56,6 +56,11 @@ Texto monoespaçado.
 - **Frametime em ms:** aparece junto do FPS e pode ser desligado. Cartão e Clássico mostram também o pico.
 - **Intensidade do fundo:** vai de 0 (sem fundo) a 100. O Clássico nunca tem fundo.
 
+## Windows (em teste)
+Baixe o `Pulso-windows-x64.zip` em **Releases**, extraia e abra o `Pulso.exe` como administrador.
+**F10** liga e desliga, **F9** troca o layout. Use o jogo em janela sem bordas.
+O FPS vem do [PresentMon](https://github.com/GameTechDev/PresentMon) e não é lido sob Wine.
+
 ## Instalação
 1. Baixe o `Pulso-x86_64.AppImage` em **Releases**.
 2. `chmod +x Pulso-x86_64.AppImage` e abra. Na primeira vez ele pode instalar dependências.

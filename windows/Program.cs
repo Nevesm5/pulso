@@ -31,6 +31,8 @@ class Config
     public double Opacity { get; set; } = 80;
     public int Layout { get; set; }
     public Key Key { get; set; } = Key.F10;
+    public Key NextKey { get; set; } = Key.F9;
+    public bool Preview { get; set; }
 }
 
 static class Program
@@ -154,7 +156,12 @@ static class Program
         var monitor = StartPresentMon();
 
         var text = new TextBlock { Foreground = Brushes.White, FontSize = 14 };
-        var card = new Border { Child = text, Padding = new Thickness(12), CornerRadius = new CornerRadius(10) };
+        var graph = new System.Windows.Shapes.Polyline { Stroke = new SolidColorBrush(Color.FromRgb(255, 181, 71)), StrokeThickness = 1.5, Height = 30, Width = 220 };
+        var history = new Queue<double>();
+        var stack = new StackPanel();
+        stack.Children.Add(graph);
+        stack.Children.Add(text);
+        var card = new Border { Child = stack, Padding = new Thickness(12), CornerRadius = new CornerRadius(10) };
         var overlay = new Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
@@ -177,7 +184,7 @@ static class Program
         foreach (var (name, label) in new[] {
             ("Visible", "Overlay ativado"), ("Fps", "FPS"), ("Ms", "Tempo de quadro (ms)"), ("Cpu", "CPU"),
             ("Gpu", "GPU"), ("Vram", "VRAM"), ("Ram", "RAM"), ("Temps", "Temperaturas"),
-            ("Names", "Nome do processador e da placa"), ("Right", "Canto direito"), ("Bottom", "Parte de baixo") })
+            ("Names", "Nome do processador e da placa"), ("Right", "Canto direito"), ("Bottom", "Parte de baixo"), ("Preview", "Prévia (FPS de exemplo, sem jogo)") })
         {
             var property = typeof(Config).GetProperty(name)!;
             var box = new CheckBox { Content = label, IsChecked = (bool)property.GetValue(cfg)! };
@@ -193,31 +200,53 @@ static class Program
         options.Children.Add(new TextBlock { Text = "Intensidade do fundo" });
         options.Children.Add(slider);
         options.Children.Add(key);
+        var next = new Button { Content = $"Trocar layout: {cfg.NextKey} (clique para mudar)" };
+        options.Children.Add(next);
 
         IntPtr handle = IntPtr.Zero;
+        var waiting = 0; // 1 = ligar/desligar, 2 = trocar layout
+        void Label()
+        {
+            key.Content = $"Atalho: {cfg.Key} (clique para trocar)";
+            next.Content = $"Trocar layout: {cfg.NextKey} (clique para mudar)";
+        }
         void Register()
         {
-            UnregisterHotKey(handle, 1);
-            if (!RegisterHotKey(handle, 1, 0, (uint)KeyInterop.VirtualKeyFromKey(cfg.Key)))
-                key.Content = $"{cfg.Key} já está em uso, escolha outra";
+            Label();
+            foreach (var (id, k, button) in new[] { (1, cfg.Key, key), (2, cfg.NextKey, next) })
+            {
+                UnregisterHotKey(handle, id);
+                if (!RegisterHotKey(handle, id, 0, (uint)KeyInterop.VirtualKeyFromKey(k)))
+                    button.Content = $"{k} já está em uso, escolha outra";
+            }
         }
-        var waiting = false;
-        key.Click += (_, _) => { waiting = true; key.Content = "Pressione F1 a F11"; UnregisterHotKey(handle, 1); };
+        void Wait(int which, Button button)
+        {
+            Label();
+            waiting = which;
+            button.Content = "Pressione F1 a F11";
+            UnregisterHotKey(handle, 1);
+            UnregisterHotKey(handle, 2);
+        }
+        key.Click += (_, _) => Wait(1, key);
+        next.Click += (_, _) => Wait(2, next);
         window.PreviewKeyDown += (_, e) =>
         {
             var pressed = e.Key == Key.System ? e.SystemKey : e.Key;
-            if (!waiting || pressed < Key.F1 || pressed > Key.F11) return;
-            waiting = false; e.Handled = true;
-            cfg.Key = pressed; Save();
-            key.Content = $"Atalho: {cfg.Key} (clique para trocar)";
-            Register();
+            if (waiting == 0 || pressed < Key.F1 || pressed > Key.F11) return;
+            e.Handled = true;
+            if (pressed == (waiting == 1 ? cfg.NextKey : cfg.Key)) return;
+            if (waiting == 1) cfg.Key = pressed; else cfg.NextKey = pressed;
+            waiting = 0; Save(); Register();
         };
         window.SourceInitialized += (_, _) =>
         {
             handle = new WindowInteropHelper(window).Handle;
             HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) =>
             {
-                if (msg == 0x0312) { cfg.Visible = !cfg.Visible; Save(); ((CheckBox)options.Children[0]).IsChecked = cfg.Visible; }
+                if (msg != 0x0312) return IntPtr.Zero;
+                if (w.ToInt32() == 2) layout.SelectedIndex = (layout.SelectedIndex + 1) % Layouts.Length;
+                else { cfg.Visible = !cfg.Visible; Save(); ((CheckBox)options.Children[0]).IsChecked = cfg.Visible; }
                 return IntPtr.Zero;
             });
             Register();
@@ -228,17 +257,32 @@ static class Program
         {
             timer.Stop();
             var game = Game();
+            if (cfg.Preview) game ??= (144, 6.9, 9.8); // FPS de exemplo para testar o visual
             if (game == null || !cfg.Visible) overlay.Hide();
             else
             {
                 await Task.Run(() => { foreach (var h in pc.Hardware) h.Update(); });
-                text.Text = string.Join(cfg.Layout == 1 ? "     " : "\n", Lines(pc, game.Value));
+                history.Enqueue(game.Value.fps);
+                if (history.Count > 60) history.Dequeue();
+                var top = Math.Max(history.Max(), 60);
+                graph.Points = new PointCollection(history.Select((v, i) => new Point(i * 220 / 59.0, 29 - v / top * 28)));
+                graph.Visibility = cfg.Layout == 0 && cfg.Fps ? Visibility.Visible : Visibility.Collapsed;
+                var joined = string.Join(cfg.Layout == 1 ? "     " : "\n", Lines(pc, game.Value));
                 var bare = cfg.Layout is 3;
                 card.Background = new SolidColorBrush(Color.FromArgb((byte)(bare ? 0 : cfg.Opacity * 2.55), 24, 20, 44));
                 text.FontFamily = new FontFamily(cfg.Layout is 3 or 6 ? "Consolas" : "Segoe UI");
                 text.FontSize = cfg.Layout == 4 ? 34 : cfg.Layout == 5 ? 12 : 14;
                 text.Foreground = cfg.Layout is 3 or 4 ? new SolidColorBrush(Color.FromRgb(255, 181, 71))
                     : cfg.Layout == 6 ? new SolidColorBrush(Color.FromRgb(127, 224, 195)) : Brushes.White;
+                text.Inlines.Clear();
+                foreach (var part in System.Text.RegularExpressions.Regex.Split(joined, @"(\d+ °C)"))
+                {
+                    var run = new System.Windows.Documents.Run(part);
+                    if (part.EndsWith("°C") && int.TryParse(part.Split(' ')[0], out var t))
+                        run.Foreground = new SolidColorBrush(t < 65 ? Color.FromRgb(127, 224, 195)
+                            : t < 82 ? Color.FromRgb(255, 181, 71) : Color.FromRgb(255, 93, 115));
+                    text.Inlines.Add(run);
+                }
                 overlay.Show();
                 var area = SystemParameters.PrimaryScreenWidth;
                 overlay.Left = cfg.Right ? area - overlay.ActualWidth - 16 : 16;

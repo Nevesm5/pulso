@@ -2,12 +2,30 @@ name: Release AppImage
 on:
   push:
     branches: [main]
-    paths: ["src/**", "build.sh", ".github/workflows/release.yml"]
+    paths: ["src/**", "windows/**", "build.sh", ".github/workflows/release.yml"]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compilar e empacotar
+        shell: pwsh
+        run: |
+          dotnet publish windows -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
+          curl.exe -sSfL -o out/PresentMon.exe https://github.com/GameTechDev/PresentMon/releases/download/v2.3.1/PresentMon-2.3.1-x64.exe
+          Compress-Archive -Path out/* -DestinationPath Pulso-windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Pulso-windows-x64.zip
   build:
+    needs: windows
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -17,9 +35,12 @@ jobs:
           sudo apt-get install -y libvulkan-dev gcc-multilib g++-multilib desktop-file-utils
       - name: Gerar AppImage
         run: ./build.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
       - name: Publicar release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" Pulso-x86_64.AppImage \
+          gh release create "v1.0.${{ github.run_number }}" Pulso-x86_64.AppImage Pulso-windows-x64.zip \
             --title "Pulso v1.0.${{ github.run_number }}" --generate-notes --target "$GITHUB_SHA"
