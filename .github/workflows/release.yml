@@ -17,13 +17,13 @@ jobs:
       - name: Compilar e empacotar
         shell: pwsh
         run: |
+          curl.exe -sSfL -o windows/PresentMon.exe https://github.com/GameTechDev/PresentMon/releases/download/v2.3.1/PresentMon-2.3.1-x64.exe
           dotnet publish windows -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
-          curl.exe -sSfL -o out/PresentMon.exe https://github.com/GameTechDev/PresentMon/releases/download/v2.3.1/PresentMon-2.3.1-x64.exe
-          Compress-Archive -Path out/* -DestinationPath Pulso-windows-x64.zip
+          Copy-Item out/Pulso.exe Pulso-windows-x64.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: Pulso-windows-x64.zip
+          path: Pulso-windows-x64.exe
   build:
     needs: windows
     runs-on: ubuntu-22.04
@@ -42,5 +42,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" Pulso-x86_64.AppImage Pulso-windows-x64.zip \
+          gh release create "v1.0.${{ github.run_number }}" Pulso-x86_64.AppImage Pulso-windows-x64.exe \
             --title "Pulso v1.0.${{ github.run_number }}" --generate-notes --target "$GITHUB_SHA"

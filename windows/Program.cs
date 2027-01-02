@@ -56,9 +56,26 @@ static class Program
 
     static void Save() => File.WriteAllText(File_, JsonSerializer.Serialize(cfg));
 
+    // O PresentMon vai embutido no .exe e é extraído em Arquivos de Programas,
+    // onde só um administrador grava (o Pulso roda como administrador)
+    static string ExtractPresentMon()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Pulso");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "PresentMon.exe");
+        try
+        {
+            using var source = typeof(Program).Assembly.GetManifestResourceStream("PresentMon.exe")!;
+            using var target = File.Create(path);
+            source.CopyTo(target);
+        }
+        catch (IOException) when (File.Exists(path)) { } // já está em uso
+        return path;
+    }
+
     static Process StartPresentMon()
     {
-        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "PresentMon.exe"),
+        var info = new ProcessStartInfo(ExtractPresentMon(),
             "--output_stdout --v1_metrics --stop_existing_session --session_name Pulso")
         { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         var p = Process.Start(info)!;

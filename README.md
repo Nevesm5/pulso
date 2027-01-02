@@ -57,7 +57,7 @@ Texto monoespaçado.
 - **Intensidade do fundo:** vai de 0 (sem fundo) a 100. O Clássico nunca tem fundo.
 
 ## Windows (em teste)
-Baixe o `Pulso-windows-x64.zip` em **Releases**, extraia e abra o `Pulso.exe` como administrador.
+Baixe o `Pulso-windows-x64.exe` em **Releases** e abra como administrador.
 **F10** liga e desliga, **F9** troca o layout. Use o jogo em janela sem bordas.
 O FPS vem do [PresentMon](https://github.com/GameTechDev/PresentMon) e não é lido sob Wine.
 
